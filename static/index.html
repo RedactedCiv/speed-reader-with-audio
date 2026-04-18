@@ -1,0 +1,1292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Speed Reader</title>
+<style>
+/* ── reset & base ───────────────────────────────────────── */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#19180f;
+  --surface:#222118;
+  --surface2:#2c2a1e;
+  --accent:#f26419;
+  --accent2:#c2a83e;
+  --text:#ede8dc;
+  --muted:#87806e;
+  --red:#f26419;
+  --green:#7d9656;
+  --radius:12px;
+  --font:'Inter',system-ui,sans-serif;
+}
+body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:100vh;display:flex;flex-direction:column}
+a{color:var(--accent)}
+button{cursor:pointer;border:none;outline:none;font-family:inherit}
+input,textarea,select{font-family:inherit;outline:none}
+
+/* ── layout ─────────────────────────────────────────────── */
+header{
+  padding:18px 32px;
+  display:flex;align-items:center;gap:12px;
+  background:var(--surface);
+  border-bottom:1px solid #ffffff0f;
+}
+header svg{flex-shrink:0}
+header h1{font-size:1.2rem;font-weight:700;letter-spacing:.5px}
+header span{color:var(--muted);font-size:.8rem}
+
+/* Vertical flex column; padding:24px on all sides keeps an even gutter between
+   the viewport edge and every panel. gap:24px spaces the reader bar from the
+   two-column grid below it, matching the grid's own internal gap. */
+main{flex:1;display:flex;flex-direction:column;align-items:center;padding:24px;gap:24px}
+
+/* ── cards ──────────────────────────────────────────────── */
+.card{
+  background:var(--surface);
+  border-radius:var(--radius);
+  border:1px solid #ffffff0a;
+  padding:24px;
+  width:100%;max-width:760px;
+}
+.card+.card{margin-top:24px}
+.card-title{font-size:.75rem;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin-bottom:16px}
+
+/* ── tabs ───────────────────────────────────────────────── */
+.tabs{display:flex;gap:4px;margin-bottom:16px;background:var(--surface2);border-radius:8px;padding:4px}
+.tab{
+  flex:1;padding:8px 12px;border-radius:6px;font-size:.85rem;font-weight:500;
+  background:transparent;color:var(--muted);transition:all .2s;
+}
+.tab.active{background:var(--accent);color:#fff}
+.tab:hover:not(.active){background:#ffffff0e;color:var(--text)}
+
+/* ── inputs ─────────────────────────────────────────────── */
+textarea{
+  width:100%;background:var(--surface2);border:1px solid #ffffff10;color:var(--text);
+  border-radius:8px;padding:12px 14px;font-size:.9rem;line-height:1.6;resize:vertical;
+  min-height:140px;transition:border-color .2s;
+}
+textarea:focus{border-color:var(--accent)}
+.url-row{display:flex;gap:8px}
+.url-row input{
+  flex:1;background:var(--surface2);border:1px solid #ffffff10;color:var(--text);
+  border-radius:8px;padding:10px 14px;font-size:.9rem;transition:border-color .2s;
+}
+.url-row input:focus{border-color:var(--accent)}
+.url-row input::placeholder{color:var(--muted)}
+
+/* file drop zone */
+.dropzone{
+  border:2px dashed #ffffff18;border-radius:8px;padding:32px;text-align:center;
+  cursor:pointer;transition:all .2s;background:var(--surface2);
+}
+.dropzone:hover,.dropzone.drag-over{border-color:var(--accent);background:#f2641912}
+.dropzone p{color:var(--muted);font-size:.88rem;margin-top:8px}
+.dropzone .icon{font-size:2rem}
+#file-input{display:none}
+.file-name{font-size:.82rem;color:var(--accent);margin-top:10px}
+
+/* ── primary button ─────────────────────────────────────── */
+.btn-primary{
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  color:#1a1200;border-radius:8px;padding:10px 22px;font-size:.9rem;font-weight:600;
+  transition:opacity .2s,transform .1s;
+}
+.btn-primary:hover{opacity:.9}
+.btn-primary:active{transform:scale(.97)}
+.btn-primary:disabled{opacity:.4;cursor:not-allowed}
+
+/* ── settings row ───────────────────────────────────────── */
+.settings-row{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end}
+.setting{display:flex;flex-direction:column;gap:6px;flex:1;min-width:140px}
+.setting label{font-size:.75rem;font-weight:600;color:var(--muted);letter-spacing:.5px;text-transform:uppercase}
+.setting input[type=range]{width:100%;accent-color:var(--accent)}
+.setting select{
+  background:var(--surface2);border:1px solid #ffffff10;color:var(--text);
+  border-radius:8px;padding:8px 12px;font-size:.88rem;
+}
+.wpm-display{
+  font-size:1.1rem;font-weight:700;color:var(--accent);min-width:60px;text-align:center;
+  background:var(--surface2);border-radius:8px;padding:6px 10px;
+}
+
+/* ── reader ─────────────────────────────────────────────── */
+#reader{display:block}
+.reader-shell{
+  background:var(--surface);border-radius:var(--radius);border:1px solid #ffffff0a;
+  width:100%;max-width:1400px;overflow:hidden;
+}
+
+/* focus box */
+.focus-wrap{
+  position:relative;height:160px;display:flex;align-items:center;justify-content:center;
+  background:var(--surface2);overflow:hidden;
+}
+/* top / bottom fade bars */
+.focus-wrap::before,.focus-wrap::after{
+  content:'';position:absolute;left:0;right:0;height:40px;pointer-events:none;z-index:2;
+}
+.focus-wrap::before{top:0;background:linear-gradient(var(--surface2),transparent)}
+.focus-wrap::after{bottom:0;background:linear-gradient(transparent,var(--surface2))}
+
+/* left/right fade gradient */
+.focus-gradient{
+  position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:linear-gradient(90deg, var(--surface2) 0%, transparent 30%, transparent 70%, var(--surface2) 100%);
+}
+
+/* red alignment guide lines */
+.guide-top,.guide-bottom{
+  position:absolute;left:50%;transform:translateX(-50%);
+  width:2px;background:var(--red);opacity:.6;z-index:3;
+}
+.guide-top{top:0;height:44%}
+.guide-bottom{bottom:0;height:44%}
+
+#word-display{
+  position:relative;z-index:4;
+  display:flex;align-items:baseline;justify-content:center;
+  font-size:3rem;font-weight:700;letter-spacing:.02em;
+  user-select:none;white-space:nowrap;
+}
+#word-left{color:var(--text)}
+#word-orp{color:var(--red);font-size:3rem;font-weight:800}
+#word-right{color:var(--text)}
+
+/* progress */
+.progress-bar-wrap{height:3px;background:var(--surface2)}
+.progress-bar{height:3px;background:linear-gradient(90deg,var(--accent),var(--accent2));width:0%;transition:width .1s linear}
+
+/* controls */
+.reader-controls{
+  display:flex;align-items:center;gap:12px;padding:16px 20px;flex-wrap:wrap;
+}
+.ctrl-btn{
+  width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:1.1rem;transition:all .18s;background:var(--surface2);color:var(--text);
+}
+.ctrl-btn:hover{background:var(--accent);color:#fff}
+.ctrl-btn.play-pause{width:52px;height:52px;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#1a1200;font-size:1.3rem}
+.ctrl-btn.play-pause:hover{opacity:.9}
+
+.stats{display:flex;gap:16px;margin-left:auto;font-size:.8rem;color:var(--muted);flex-wrap:wrap}
+.stat span{color:var(--text);font-weight:600}
+
+/* speed mini-slider */
+.speed-mini{display:flex;align-items:center;gap:8px;font-size:.8rem;color:var(--muted)}
+.speed-mini input{width:90px;accent-color:var(--accent)}
+.speed-mini .val{color:var(--accent);font-weight:700;min-width:48px}
+
+/* context strip */
+.context-strip{
+  position:relative;padding:12px 28px;min-height:52px;
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:3px 5px;
+  background:var(--surface);border-top:1px solid #ffffff08;overflow:hidden;
+}
+/* fade edges */
+.context-strip::before,.context-strip::after{
+  content:'';position:absolute;top:0;bottom:0;width:40px;z-index:1;pointer-events:none;
+}
+.context-strip::before{left:0;background:linear-gradient(90deg,var(--surface),transparent)}
+.context-strip::after{right:0;background:linear-gradient(270deg,var(--surface),transparent)}
+
+.ctx-word{
+  font-size:.85rem;color:var(--muted);padding:2px 4px;border-radius:4px;
+  transition:color .12s,background .12s,opacity .12s;
+  white-space:nowrap;
+}
+.ctx-word.ctx-near{color:var(--text);opacity:.65}
+.ctx-word.ctx-active{
+  color:#1a1200;background:var(--accent);font-weight:700;opacity:1;
+  box-shadow:0 0 10px #f2641940;
+}
+.context-strip.idle-strip{opacity:0;pointer-events:none}
+
+/* idle placeholder */
+#reader-placeholder{
+  position:absolute;inset:0;z-index:5;
+  display:flex;align-items:center;justify-content:center;
+  flex-direction:column;gap:8px;pointer-events:none;
+}
+#reader-placeholder .ph-arrow{font-size:1.4rem;animation:bounce .9s ease-in-out infinite alternate}
+#reader-placeholder .ph-text{font-size:.85rem;color:var(--muted);font-weight:500;letter-spacing:.3px}
+@keyframes bounce{from{transform:translateY(-3px)}to{transform:translateY(3px)}}
+.reader-controls.idle{opacity:.35;pointer-events:none}
+
+/* chunk display below word */
+.chunk-context{
+  position:absolute;bottom:8px;left:50%;transform:translateX(-50%);
+  font-size:.72rem;color:var(--muted);letter-spacing:.03em;z-index:4;white-space:nowrap;
+}
+
+/* ── toast ──────────────────────────────────────────────── */
+#toast{
+  position:fixed;bottom:28px;left:50%;transform:translateX(-50%) translateY(80px);
+  background:#333;color:#fff;padding:10px 20px;border-radius:8px;font-size:.85rem;
+  transition:transform .3s;pointer-events:none;z-index:999;
+}
+#toast.show{transform:translateX(-50%) translateY(0)}
+
+/* ── finish overlay ─────────────────────────────────────── */
+#finish-overlay{
+  display:none;position:absolute;inset:0;z-index:10;
+  background:#19180fcc;backdrop-filter:blur(4px);
+  align-items:center;justify-content:center;flex-direction:column;gap:12px;
+  font-size:1.1rem;font-weight:600;color:var(--text);border-radius:var(--radius);
+}
+#finish-overlay.show{display:flex}
+
+/* ── TTS toggle ─────────────────────────────────────────── */
+.tts-btn{
+  display:flex;align-items:center;gap:6px;padding:7px 14px;border-radius:8px;
+  font-size:.85rem;font-weight:600;background:var(--surface2);color:var(--muted);
+  border:1px solid #ffffff10;transition:all .2s;white-space:nowrap;
+}
+.tts-btn:hover{border-color:var(--accent);color:var(--text)}
+.tts-btn.active{background:#f2641918;border-color:var(--accent);color:var(--accent)}
+.tts-btn.active .tts-icon::before{content:'🔊'}
+.tts-btn:not(.active) .tts-icon::before{content:'🔇'}
+#voice-select{
+  background:var(--surface2);border:1px solid #ffffff10;color:var(--text);
+  border-radius:8px;padding:7px 10px;font-size:.82rem;max-width:180px;
+}
+.ctrl-btn.tts-active{background:#f2641922;color:var(--accent)}
+
+/* ── volume dial ────────────────────────────────────────── */
+.dial-wrap{
+  position:relative;width:64px;height:64px;cursor:ns-resize;flex-shrink:0;
+  user-select:none;-webkit-user-select:none;
+}
+.dial-wrap svg{display:block}
+.dial-wrap .dial-label{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-size:.7rem;font-weight:700;color:var(--text);pointer-events:none;
+  flex-direction:column;gap:1px;
+}
+.dial-wrap .dial-sublabel{font-size:.55rem;color:var(--muted);font-weight:500}
+.vol-mini{display:flex;align-items:center;gap:6px;font-size:.85rem;color:var(--muted)}
+.vol-mini input{width:70px;accent-color:var(--accent)}
+
+/* ── two-column layout ───────────────────────────────────── */
+/* CSS Grid with explicit placement:
+     col 1 (420px fixed)   col 2 (remaining space)
+     ┌─────────────────┐   ┌───────────────────────┐
+  r1 │  Load Text card │   │                       │
+     ├─────────────────┤   │   Full Text panel     │
+  r2 │  Settings card  │   │   (spans both rows)   │
+     └─────────────────┘   └───────────────────────┘
+   .col-right uses grid-row: 1 / 3 so the Full Text panel fills
+   the full height alongside both left-column cards. All spacing
+   (between rows, between the reader above, and page edges) is a
+   uniform 24px throughout. */
+#two-col-layout {
+  display: grid;
+  grid-template-columns: 420px 1fr;
+  grid-template-rows: auto auto;
+  gap: 24px;
+  width: 100%;
+  max-width: 1400px;
+}
+/* Cards inside the grid don't need their own max-width cap.
+   The grid gap (24px) handles all vertical spacing — reset the
+   general .card+.card margin so it doesn't add a second gap. */
+#two-col-layout .card          { max-width: none; }
+#two-col-layout .card + .card  { margin-top: 0; }
+
+/* Explicit grid placement for each item */
+#input-card    { grid-column: 1; grid-row: 1; }
+#settings-card { grid-column: 1; grid-row: 2; }
+.col-right     { grid-column: 2; grid-row: 1 / 3; display: flex; flex-direction: column; min-width: 0; }
+
+/* ── text panel card ─────────────────────────────────────── */
+/* Fixed height so the panel never grows with content.
+   #text-panel inside scrolls vertically when text overflows. */
+#text-panel-card {
+  display: flex;
+  flex-direction: column;
+  height: 600px;
+}
+
+/* Empty-state placeholder shown before any text is loaded */
+.tp-placeholder {
+  display: block;
+  color: var(--muted);
+  font-size: .85rem;
+  font-style: italic;
+  line-height: 1.7;
+  padding: 8px 2px;
+}
+#text-panel {
+  flex: 1;        /* fills the card height below the title bar */
+  min-height: 0;  /* allows flex child to shrink and scroll properly */
+  overflow-y: auto;
+  line-height: 2;
+  font-size: .9rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--surface2) transparent;
+}
+#text-panel::-webkit-scrollbar { width: 5px; }
+#text-panel::-webkit-scrollbar-thumb { background: var(--surface2); border-radius: 4px; }
+
+/* Every word is an inline span. Default = muted / unread look. */
+.tp-word {
+  cursor: pointer;
+  border-radius: 3px;
+  padding: 1px 2px;
+  color: var(--muted);
+  transition: background .1s, color .1s;
+}
+.tp-word:hover { color: var(--text); background: #ffffff10; }
+
+/* Words inside the sentence currently being read */
+.tp-sentence { color: var(--text); }
+
+/* The word(s) actively flashing in the reader */
+.tp-active {
+  background: var(--accent);
+  color: #1a1200;
+  font-weight: 700;
+  box-shadow: 0 0 8px #f2641940;
+}
+
+/* ── responsive ─────────────────────────────────────────── */
+@media(max-width:520px){
+  #word-display,#word-orp{font-size:2rem}
+  .focus-wrap{height:120px}
+  .reader-controls{gap:8px}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+    <rect width="28" height="28" rx="7" fill="url(#g)"/>
+    <path d="M7 10h14M7 14h9M7 18h11" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+    <defs><linearGradient id="g" x1="0" y1="0" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f26419"/><stop offset="1" stop-color="#c2a83e"/>
+    </linearGradient></defs>
+  </svg>
+  <h1>Speed Reader</h1>
+</header>
+
+<main>
+
+<!-- ── Reader ─────────────────────────────────────────────── -->
+<div id="reader">
+  <div class="reader-shell" style="position:relative">
+    <div id="finish-overlay">
+      🎉 Done!
+      <button class="btn-primary" id="btn-restart" style="font-size:.85rem;padding:8px 18px">Restart</button>
+    </div>
+    <!-- focus area -->
+    <div class="focus-wrap">
+      <div class="focus-gradient"></div>
+      <div class="guide-top"></div>
+      <div class="guide-bottom"></div>
+      <div id="reader-placeholder">
+        <span class="ph-arrow">↓</span>
+        <span class="ph-text">Load text below to begin</span>
+      </div>
+      <div id="word-display">
+        <span id="word-left"></span><span id="word-orp"></span><span id="word-right"></span>
+      </div>
+      <div class="chunk-context" id="chunk-context"></div>
+    </div>
+    <div class="context-strip idle-strip" id="context-strip"></div>
+    <div class="progress-bar-wrap"><div class="progress-bar" id="progress-bar"></div></div>
+    <!-- controls -->
+    <div class="reader-controls idle" id="reader-controls">
+      <button class="ctrl-btn" id="btn-rewind" title="Back 10 words">⏮</button>
+      <button class="ctrl-btn play-pause" id="btn-play" title="Play / Pause">▶</button>
+      <button class="ctrl-btn" id="btn-skip" title="Forward 10 words">⏭</button>
+      <button class="ctrl-btn" id="btn-stop" title="Stop &amp; edit" style="font-size:.85rem">✕</button>
+      <button class="ctrl-btn" id="btn-tts-live" title="Toggle read aloud" style="font-size:1.2rem">🔇</button>
+
+      <div class="speed-mini" style="margin-left:8px">
+        <span>Speed:</span>
+        <input type="range" id="wpm-live" min="60" max="1000" step="10" value="300"/>
+        <span class="val" id="wpm-live-label">300 wpm</span>
+      </div>
+      <div class="vol-mini">
+        <span id="vol-icon">🔊</span>
+        <input type="range" id="vol-live" min="0" max="100" step="1" value="100"/>
+      </div>
+
+      <div class="stats">
+        <div>Words: <span id="stat-pos">0</span> / <span id="stat-total">0</span></div>
+        <div>~<span id="stat-remaining">0</span> left</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Two-column layout ───────────────────────────────────────────────
+     CSS Grid with explicit placement (see #two-col-layout in CSS):
+       Row 1, Col 1 : Load Text card  (#input-card)
+       Row 2, Col 1 : Settings card   (#settings-card)
+       Row 2, Col 2 : Full Text panel (.col-right)
+     The Full Text panel top aligns exactly with the Settings card.
+  ─────────────────────────────────────────────────────────────────────── -->
+<div id="two-col-layout">
+
+  <!-- Row 1, Col 1 — Load text card -->
+  <div class="card" id="input-card">
+      <div class="card-title">Load text</div>
+
+      <div class="tabs">
+        <button class="tab active" data-tab="paste">✏️ Paste</button>
+        <button class="tab" data-tab="url">🌐 URL</button>
+        <button class="tab" data-tab="file">📄 File</button>
+      </div>
+
+      <!-- paste -->
+      <div id="tab-paste">
+        <textarea id="paste-input" placeholder="Paste or type your text here…"></textarea>
+        <div style="margin-top:10px;text-align:right">
+          <button class="btn-primary" id="btn-load-paste">Start reading →</button>
+        </div>
+      </div>
+
+      <!-- url -->
+      <div id="tab-url" style="display:none">
+        <div class="url-row">
+          <input type="url" id="url-input" placeholder="https://example.com/article"/>
+          <button class="btn-primary" id="btn-load-url" style="white-space:nowrap">Fetch &amp; read</button>
+        </div>
+        <p style="font-size:.78rem;color:var(--muted);margin-top:8px">
+          Works best with news articles and blog posts. Some sites block automated fetching.
+        </p>
+      </div>
+
+      <!-- file -->
+      <div id="tab-file" style="display:none">
+        <div class="dropzone" id="dropzone">
+          <div class="icon">📂</div>
+          <strong>Drop a .txt or .pdf file here</strong>
+          <p>or click to browse</p>
+          <div class="file-name" id="file-name-label"></div>
+        </div>
+        <input type="file" id="file-input" accept=".txt,.pdf,text/plain,application/pdf"/>
+        <div style="margin-top:12px;text-align:right">
+          <button class="btn-primary" id="btn-load-file" disabled>Start reading →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Row 2, Col 1 — Settings card -->
+    <div class="card" id="settings-card">
+      <div class="card-title">Settings</div>
+      <div class="settings-row">
+        <div class="setting">
+          <label>Speed</label>
+          <div style="display:flex;align-items:center;gap:10px">
+            <input type="range" id="wpm-slider" min="60" max="1000" step="10" value="300"/>
+            <div class="wpm-display" id="wpm-label">300 wpm</div>
+          </div>
+        </div>
+        <div class="setting">
+          <label>Words per flash</label>
+          <select id="chunk-size">
+            <option value="1" selected>1 word</option>
+            <option value="2">2 words</option>
+            <option value="3">3 words</option>
+          </select>
+        </div>
+        <div class="setting">
+          <label>Font size</label>
+          <select id="font-size">
+            <option value="2.4rem">Small</option>
+            <option value="3rem" selected>Medium</option>
+            <option value="3.8rem">Large</option>
+            <option value="4.8rem">XL</option>
+          </select>
+        </div>
+        <div class="setting" style="flex:0;min-width:auto">
+          <label>Volume</label>
+          <div class="dial-wrap" id="volume-dial" title="Drag up/down or scroll to adjust volume">
+            <svg viewBox="0 0 64 64" width="64" height="64">
+              <circle cx="32" cy="32" r="23" fill="none"
+                stroke="var(--surface2)" stroke-width="5.5" stroke-linecap="round"
+                stroke-dasharray="108.6 36.2" transform="rotate(135 32 32)"/>
+              <circle cx="32" cy="32" r="23" fill="none"
+                stroke="url(#vg)" stroke-width="5.5" stroke-linecap="round"
+                stroke-dasharray="108.6 36.2" transform="rotate(135 32 32)"
+                id="vol-arc"/>
+              <defs>
+                <linearGradient id="vg" x1="0" y1="0" x2="1" y2="1">
+                  <stop stop-color="#f26419"/><stop offset="1" stop-color="#c2a83e"/>
+                </linearGradient>
+              </defs>
+            </svg>
+            <div class="dial-label">
+              <span id="vol-pct">100</span>
+              <span class="dial-sublabel">vol</span>
+            </div>
+          </div>
+        </div>
+        <div class="setting" style="flex:1.5;min-width:200px">
+          <label>Read aloud (Grok)</label>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <button id="tts-toggle" class="tts-btn" title="Toggle Grok text-to-speech">
+              <span class="tts-icon"></span> Off
+            </button>
+            <select id="grok-voice-select" style="display:none">
+              <option value="eve">Eve — energetic</option>
+              <option value="ara">Ara — warm</option>
+              <option value="rex">Rex — confident</option>
+              <option value="sal">Sal — smooth</option>
+              <option value="leo">Leo — authoritative</option>
+            </select>
+          </div>
+          <div id="api-key-row" style="display:none;margin-top:10px;display:none">
+            <div style="display:flex;gap:6px;align-items:center">
+              <input type="password" id="api-key-input" placeholder="xAI API key (xai-…)"
+                style="flex:1;background:var(--surface2);border:1px solid #ffffff10;color:var(--text);
+                       border-radius:8px;padding:7px 10px;font-size:.8rem"/>
+              <button class="btn-primary" id="btn-save-key" style="padding:7px 14px;font-size:.8rem;white-space:nowrap">Save</button>
+            </div>
+            <div id="key-status" style="font-size:.72rem;margin-top:5px;color:var(--muted)"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  <!-- Row 2, Col 2 — Full Text panel -->
+  <div class="col-right" id="col-right">
+
+    <div class="card" id="text-panel-card">
+      <div class="card-title">
+        Full Text
+        <span style="font-size:.65rem;color:var(--muted);text-transform:none;
+                     font-weight:400;letter-spacing:.3px;margin-left:6px">
+          — click any word to jump there
+        </span>
+      </div>
+      <div id="text-panel"></div>
+    </div>
+
+  </div><!-- /col-right -->
+
+</div><!-- /two-col-layout -->
+
+</main>
+
+<div id="toast"></div>
+
+<script>
+/*
+ * index.html — Speed Reader front-end
+ * ────────────────────────────────────────────────────────────────────────────
+ * All CSS, HTML, and JavaScript live in this single file so the app has no
+ * build step and works directly off the Flask static-file server.
+ *
+ * PAGE LAYOUT (top → bottom)
+ *   <header>          — app title bar
+ *   #reader           — RSVP flash box + context strip + playback controls
+ *   #two-col-layout   — CSS Grid, 2 columns × 2 rows; gap + page padding = 24px
+ *     #input-card     — Row 1,   Col 1 : Load Text card  (always visible)
+ *     #settings-card  — Row 2,   Col 1 : Settings card   (always visible)
+ *     .col-right      — Row 1–2, Col 2 : Full Text panel (spans both rows)
+ *
+ * SPACING SYSTEM
+ *   A single 24px unit is used everywhere for consistency:
+ *     • main padding (page edge → content)
+ *     • main gap (reader bar → grid)
+ *     • grid gap (between all grid cells)
+ *     • .card+.card margin (outside the grid only)
+ *
+ * LAYOUT NOTE
+ *   Both columns are always rendered. .col-right spans grid-row 1/3 so the
+ *   Full Text panel fills the full height of both left-column cards.
+ *   The panel shows a placeholder until text is loaded, then buildTextPanel()
+ *   populates it with clickable word spans. No show/hide toggling is needed.
+ *
+ * RSVP TIMING MODES
+ *   Timer mode (tts:false) — tick() fires on a setTimeout derived from WPM.
+ *                            Longer words get a small time bonus.
+ *   TTS mode   (tts:true)  — tickTts() fetches audio from /tts-grok, plays it
+ *                            with audio.playbackRate scaled to WPM, then loops.
+ *                            One chunk is pre-fetched while the current plays.
+ *
+ * TEXT PANEL HIGHLIGHTS
+ *   Every word is a <span class="tp-word"> in #text-panel.
+ *   On each flash, updateTextPanel() applies two CSS classes:
+ *     .tp-sentence — all words in the current sentence (text color)
+ *     .tp-active   — the word(s) currently flashing (accent background)
+ *   Only previously-highlighted spans are touched per tick for performance.
+ *
+ * SERVER ROUTES (see SpeedReader.py)
+ *   GET  /           — serves this file
+ *   GET  /config     — { has_key: bool }  (never exposes the key itself)
+ *   POST /config     — save/clear xAI API key in OS keychain
+ *   POST /tts-grok   — proxy TTS request to xAI, return audio/mpeg
+ *   POST /extract-url — fetch + parse article text from a URL
+ *   POST /upload     — extract text from uploaded .txt or .pdf
+ */
+
+// ── State ───────────────────────────────────────────────────────────────────
+const state = {
+  words: [],
+  pos: 0,
+  playing: false,
+  timer: null,
+  wpm: 300,
+  chunkSize: 1,
+  tts: false,           // read-aloud enabled
+  grokVoice: 'eve',     // xAI voice name
+  currentAudio: null,   // active HTMLAudioElement
+  volume: 1,
+};
+let nextAudioPromise = null; // pre-fetched audio for the upcoming chunk
+
+// Text-panel highlight tracking — store references to currently highlighted
+// spans so we only touch the spans that actually need to change on each tick,
+// rather than iterating every span in the document.
+let _tpSentenceSpans = []; // spans highlighted as part of the active sentence
+let _tpChunkSpans    = []; // spans highlighted as the active chunk (brighter)
+
+// ── ORP ─────────────────────────────────────────────────────────────────────
+// Optimal Recognition Point: ~30% into the word (min index 0)
+function orp(word) {
+  const clean = word.replace(/[^a-zA-Z0-9]/g, "");
+  const len = clean.length || word.length;
+  if (len <= 1) return 0;
+  if (len <= 5) return 1;
+  if (len <= 9) return 2;
+  if (len <= 13) return 3;
+  return 4;
+}
+
+function renderWord(chunk) {
+  // chunk = array of word strings
+  const display = chunk.join(" ");
+  // find ORP on first word
+  const first = chunk[0] || "";
+  const idx = orp(first);
+  const left = display.slice(0, idx);
+  const mid = display[idx] || "";
+  const right = display.slice(idx + 1);
+  document.getElementById("word-left").textContent = left;
+  document.getElementById("word-orp").textContent = mid;
+  document.getElementById("word-right").textContent = right;
+
+  // context strip and text panel both use the pre-increment position
+  renderContext(state.pos);
+  updateTextPanel(state.pos);
+
+  // context hint (position info)
+  const remaining = state.words.length - state.pos - state.chunkSize;
+  const pct = Math.round((state.pos / Math.max(state.words.length - 1, 1)) * 100);
+  document.getElementById("chunk-context").textContent =
+    state.words.length > 0 ? `${pct}%` : "";
+
+  // progress bar
+  document.getElementById("progress-bar").style.width = pct + "%";
+
+  // stats
+  document.getElementById("stat-pos").textContent = Math.min(state.pos + state.chunkSize, state.words.length);
+  document.getElementById("stat-total").textContent = state.words.length;
+  const wordsLeft = Math.max(state.words.length - state.pos - state.chunkSize, 0);
+  const minsLeft = Math.ceil(wordsLeft / state.wpm);
+  document.getElementById("stat-remaining").textContent =
+    minsLeft < 1 ? "<1 min" : minsLeft + " min";
+}
+
+// ── Volume ───────────────────────────────────────────────────────────────────
+// Arc constants: r=23, 270° of C=144.51 → track=108.38, gap=36.13
+const ARC_FULL = 108.38;
+const ARC_TOTAL = 144.51;
+
+function updateVolumeDial(vol) {
+  const used = ARC_FULL * vol;
+  document.getElementById("vol-arc").setAttribute(
+    "stroke-dasharray", `${used} ${ARC_TOTAL - used}`
+  );
+  const pct = Math.round(vol * 100);
+  document.getElementById("vol-pct").textContent = pct;
+  document.getElementById("vol-live").value = pct;
+  document.getElementById("vol-icon").textContent =
+    vol === 0 ? "🔇" : vol < 0.4 ? "🔉" : "🔊";
+}
+
+function setVolume(vol) {
+  state.volume = Math.max(0, Math.min(1, vol));
+  if (state.currentAudio) state.currentAudio.volume = state.volume;
+  updateVolumeDial(state.volume);
+}
+
+// ── Context strip ────────────────────────────────────────────────────────────
+const CTX_BEFORE = 9;  // words to show before active chunk
+const CTX_AFTER  = 9;  // words to show after active chunk
+
+function renderContext(activeStart) {
+  const strip = document.getElementById("context-strip");
+  const chunkSize = state.chunkSize;
+  const activeEnd = activeStart + chunkSize; // exclusive
+
+  const winStart = Math.max(0, activeStart - CTX_BEFORE);
+  const winEnd   = Math.min(state.words.length, activeEnd + CTX_AFTER);
+
+  strip.innerHTML = "";
+  for (let i = winStart; i < winEnd; i++) {
+    const span = document.createElement("span");
+    span.textContent = state.words[i];
+    if (i >= activeStart && i < activeEnd) {
+      span.className = "ctx-word ctx-active";
+    } else {
+      // fade words that are further from the active chunk
+      const dist = i < activeStart ? activeStart - i : i - (activeEnd - 1);
+      span.className = dist <= 3 ? "ctx-word ctx-near" : "ctx-word";
+      span.style.opacity = Math.max(0.2, 1 - dist * 0.09).toFixed(2);
+    }
+    strip.appendChild(span);
+  }
+}
+
+// ── Text panel ───────────────────────────────────────────────────────────────
+
+// Find the start and end (exclusive) of the sentence containing word at `pos`.
+// A sentence boundary is any word that ends with . ? ! (optionally followed
+// by a closing quote or parenthesis).
+function getSentenceBounds(pos) {
+  const boundary = /[.?!]["')]?$/;
+
+  // Walk backwards until we hit the end of the previous sentence
+  let start = pos;
+  while (start > 0 && !boundary.test(state.words[start - 1])) start--;
+
+  // Walk forwards until we hit the end of this sentence
+  let end = pos;
+  while (end < state.words.length - 1 && !boundary.test(state.words[end])) end++;
+
+  return { start, end: end + 1 }; // end is exclusive
+}
+
+// Build the text panel from scratch after new text is loaded.
+// Each word becomes a <span> with a click handler that jumps to that position.
+function buildTextPanel(words) {
+  const panel = document.getElementById("text-panel");
+  panel.innerHTML = "";
+  _tpSentenceSpans = [];
+  _tpChunkSpans    = [];
+
+  words.forEach((word, i) => {
+    const span = document.createElement("span");
+    // Trailing space keeps words visually separated without extra DOM nodes.
+    // The space is part of the span so panel.children[i] always maps to word i.
+    span.textContent = word + " ";
+    span.className = "tp-word";
+
+    span.addEventListener("click", () => {
+      const wasPlaying = state.playing;
+      if (wasPlaying) pause();
+      state.pos = i;
+      // Re-render the flash display at the new position
+      renderWord(state.words.slice(i, i + state.chunkSize));
+      if (wasPlaying) play();
+    });
+
+    panel.appendChild(span);
+  });
+  // Right column is always visible — no show/hide needed here.
+}
+
+// Update highlights in the text panel to reflect the current reading position.
+// Called on every word flash from renderWord().
+function updateTextPanel(pos) {
+  const panel  = document.getElementById("text-panel");
+  const spans  = panel.children; // HTMLCollection — only Element nodes, no text nodes
+  if (!spans.length) return;
+
+  // ── 1. Clear only the spans we previously highlighted ───────────────────
+  // This avoids iterating every span on every tick.
+  _tpChunkSpans.forEach(s    => { s.className = "tp-word"; });
+  _tpSentenceSpans.forEach(s => { s.className = "tp-word"; });
+
+  // ── 2. Highlight the active sentence ────────────────────────────────────
+  const { start: ss, end: se } = getSentenceBounds(pos);
+  _tpSentenceSpans = [];
+  for (let i = ss; i < se && i < spans.length; i++) {
+    spans[i].className = "tp-word tp-sentence";
+    _tpSentenceSpans.push(spans[i]);
+  }
+
+  // ── 3. Highlight the active chunk (overrides sentence style) ────────────
+  _tpChunkSpans = [];
+  for (let i = pos; i < pos + state.chunkSize && i < spans.length; i++) {
+    spans[i].className = "tp-word tp-active";
+    _tpChunkSpans.push(spans[i]);
+  }
+
+  // ── 4. Scroll the active word into view (only moves if out of viewport) ─
+  if (spans[pos]) {
+    spans[pos].scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+}
+
+// ── Interval timing with per-word length adjustment ──────────────────────────
+function intervalFor(chunk) {
+  const base = 60000 / state.wpm; // ms per word
+  // longer words get a small bonus
+  const maxLen = Math.max(...chunk.map(w => w.length));
+  const bonus = maxLen > 8 ? 1.2 : maxLen > 5 ? 1.1 : 1;
+  return base * chunk.length * bonus;
+}
+
+// ── TTS (Grok) ───────────────────────────────────────────────────────────────
+function cancelAudio() {
+  if (state.currentAudio) {
+    state.currentAudio.pause();
+    state.currentAudio = null;
+  }
+  nextAudioPromise = null;
+}
+
+async function fetchGrokAudio(pos) {
+  const chunk = state.words.slice(pos, pos + state.chunkSize);
+  if (!chunk.length) return null;
+  try {
+    const res = await fetch("/tts-grok", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({text: chunk.join(" "), voice: state.grokVoice})
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      toast(err.error || "Grok TTS error");
+      return null;
+    }
+    const blob = await res.blob();
+    return URL.createObjectURL(blob);
+  } catch { return null; }
+}
+
+// Natural speaking pace of the Grok TTS voices, in WPM.
+// playbackRate is scaled relative to this so that, e.g., setting 300 WPM
+// plays audio at 2× speed. Adjust this constant if the voice sounds too
+// fast or slow at a given WPM setting.
+const TTS_NATURAL_WPM = 150;
+
+function playAudioUrl(url) {
+  return new Promise(resolve => {
+    const audio = new Audio(url);
+    audio.volume = state.volume;
+    // Scale playback speed to match the WPM slider.
+    // Clamped to 0.5×–4× — the range all major browsers support reliably.
+    audio.playbackRate = Math.min(Math.max(state.wpm / TTS_NATURAL_WPM, 0.5), 4.0);
+    state.currentAudio = audio;
+    audio.onended = () => { URL.revokeObjectURL(url); state.currentAudio = null; resolve(); };
+    audio.onerror = () => { URL.revokeObjectURL(url); state.currentAudio = null; resolve(); };
+    audio.play().catch(resolve);
+  });
+}
+
+async function tickTts() {
+  if (!state.playing) return;
+  if (state.pos >= state.words.length) { pause(); showFinish(); return; }
+
+  const chunk = state.words.slice(state.pos, state.pos + state.chunkSize);
+  renderWord(chunk);
+  state.pos += state.chunkSize;
+
+  // Pre-fetch next chunk in parallel while current plays
+  const prefetch = state.pos < state.words.length
+    ? fetchGrokAudio(state.pos)
+    : Promise.resolve(null);
+
+  const url = nextAudioPromise ? await nextAudioPromise : await fetchGrokAudio(state.pos - state.chunkSize);
+  nextAudioPromise = prefetch;
+
+  if (url && state.playing) await playAudioUrl(url);
+  if (state.playing) tickTts();
+}
+
+function tick() {
+  if (state.pos >= state.words.length) { pause(); showFinish(); return; }
+  const chunk = state.words.slice(state.pos, state.pos + state.chunkSize);
+  renderWord(chunk);
+  state.pos += state.chunkSize;
+  if (state.tts) return; // tickTts drives itself after this first renderWord
+  const base = 60000 / state.wpm;
+  const bonus = Math.max(...chunk.map(w => w.length)) > 8 ? 1.2 : Math.max(...chunk.map(w => w.length)) > 5 ? 1.1 : 1;
+  state.timer = setTimeout(tick, base * chunk.length * bonus);
+}
+
+// Start (or resume) reading from the current position.
+// Chooses between timer-based tick() and TTS-driven tickTts() depending on
+// whether read-aloud is enabled.
+function play() {
+  if (state.words.length === 0) { toast("Load some text first!"); return; }
+  if (state.pos >= state.words.length) state.pos = 0; // wrap around at end
+  state.playing = true;
+  document.getElementById("btn-play").textContent = "⏸";
+  hideFinish();
+  if (state.tts) {
+    nextAudioPromise = null; // discard any stale pre-fetch from a previous run
+    tickTts();
+  } else {
+    tick();
+  }
+}
+
+// Pause reading — stops the timer/audio and resets the play button icon.
+// Does not reset position so play() resumes from the same word.
+function pause() {
+  state.playing = false;
+  clearTimeout(state.timer);
+  cancelAudio();
+  document.getElementById("btn-play").textContent = "▶";
+}
+
+// Toggle between playing and paused.
+function togglePlay() {
+  state.playing ? pause() : play();
+}
+
+// Fully stop reading and return to the input screen.
+// Clears all state, resets the reader UI to idle, hides the Full Text panel,
+// and collapses the layout back to single-column.
+function stop() {
+  pause();
+  state.words = [];
+  state.pos = 0;
+  document.getElementById("word-left").textContent = "";
+  document.getElementById("word-orp").textContent = "";
+  document.getElementById("word-right").textContent = "";
+  document.getElementById("chunk-context").textContent = "";
+  document.getElementById("progress-bar").style.width = "0%";
+  document.getElementById("stat-pos").textContent = "0";
+  document.getElementById("stat-total").textContent = "0";
+  document.getElementById("stat-remaining").textContent = "0";
+  setIdle(true);
+  hideFinish();
+  // Clear the text panel and reset highlight tracking.
+  // The panel stays visible — it shows a placeholder until new text is loaded.
+  document.getElementById("text-panel").innerHTML =
+    '<span class="tp-placeholder">Load text on the left — every word will appear here and you can click any word to jump to that position.</span>';
+  _tpSentenceSpans = [];
+  _tpChunkSpans    = [];
+  document.getElementById("input-card").scrollIntoView({ behavior: "smooth" });
+}
+
+// Jump forward or backward by `delta` words without losing playback state.
+// Pauses momentarily to reposition, then resumes if it was already playing.
+function skip(delta) {
+  const was = state.playing;
+  pause();
+  state.pos = Math.max(0, Math.min(state.pos + delta, state.words.length - 1));
+  const chunk = state.words.slice(state.pos, state.pos + state.chunkSize);
+  renderWord(chunk);
+  if (was) play();
+}
+
+function showFinish() {
+  document.getElementById("finish-overlay").classList.add("show");
+}
+function hideFinish() {
+  document.getElementById("finish-overlay").classList.remove("show");
+}
+
+// ── Load text ────────────────────────────────────────────────────────────────
+function tokenise(text) {
+  return text.split(/\s+/).filter(w => w.length > 0);
+}
+
+// Toggle the reader's idle state.
+// idle=true  : shows the "Load text below" placeholder, dims controls,
+//              hides the ORP guide lines.
+// idle=false : hides the placeholder and makes controls fully interactive.
+function setIdle(idle) {
+  document.getElementById("reader-placeholder").style.display = idle ? "" : "none";
+  document.getElementById("reader-controls").classList.toggle("idle", idle);
+  document.getElementById("context-strip").classList.toggle("idle-strip", idle);
+  // hide guide lines when idle
+  document.querySelectorAll(".guide-top,.guide-bottom").forEach(el => {
+    el.style.opacity = idle ? "0" : "";
+  });
+}
+
+// Split raw text into an array of non-empty word tokens.
+function tokenise(text) {
+  return text.split(/\s+/).filter(w => w.length > 0);
+}
+
+// Load text into the reader:
+//   1. Tokenise and store the words in state.
+//   2. Render the first flash frame.
+//   3. Activate the reader (exits idle state).
+//   4. Build the full-text panel and switch to two-column layout.
+//   5. Scroll the reader into view so the user sees it immediately.
+function loadText(text) {
+  text = text.trim();
+  if (!text) { toast("Text is empty!"); return; }
+  state.words = tokenise(text);
+  state.pos = 0;
+  state.chunkSize = parseInt(document.getElementById("chunk-size").value);
+  state.wpm = parseInt(document.getElementById("wpm-slider").value);
+  const chunk = state.words.slice(0, state.chunkSize);
+  renderWord(chunk);
+  document.getElementById("stat-total").textContent = state.words.length;
+  setIdle(false);
+  hideFinish();
+  // Populate the text panel with the new words (also shows the panel card
+  // and switches #two-col-layout to two-column mode via .has-panel)
+  buildTextPanel(state.words);
+  document.getElementById("reader").scrollIntoView({ behavior: "smooth" });
+}
+
+// ── UI bindings ──────────────────────────────────────────────────────────────
+// tabs
+document.querySelectorAll(".tab").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    ["paste","url","file"].forEach(id => {
+      document.getElementById("tab-"+id).style.display = btn.dataset.tab === id ? "" : "none";
+    });
+  });
+});
+
+// paste
+document.getElementById("btn-load-paste").addEventListener("click", () => {
+  loadText(document.getElementById("paste-input").value);
+});
+
+// url
+document.getElementById("btn-load-url").addEventListener("click", async () => {
+  const url = document.getElementById("url-input").value.trim();
+  if (!url) { toast("Enter a URL first"); return; }
+  const btn = document.getElementById("btn-load-url");
+  btn.disabled = true; btn.textContent = "Fetching…";
+  try {
+    const res = await fetch("/extract-url", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({ url })
+    });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    loadText(data.text);
+  } catch(e) {
+    toast("Error: " + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = "Fetch & read";
+  }
+});
+
+// file
+let selectedFile = null;
+const dropzone = document.getElementById("dropzone");
+const fileInput = document.getElementById("file-input");
+
+dropzone.addEventListener("click", () => fileInput.click());
+dropzone.addEventListener("dragover", e => { e.preventDefault(); dropzone.classList.add("drag-over"); });
+dropzone.addEventListener("dragleave", () => dropzone.classList.remove("drag-over"));
+dropzone.addEventListener("drop", e => {
+  e.preventDefault(); dropzone.classList.remove("drag-over");
+  const f = e.dataTransfer.files[0];
+  if (f) setFile(f);
+});
+fileInput.addEventListener("change", () => { if (fileInput.files[0]) setFile(fileInput.files[0]); });
+
+function setFile(f) {
+  selectedFile = f;
+  document.getElementById("file-name-label").textContent = f.name;
+  document.getElementById("btn-load-file").disabled = false;
+}
+
+document.getElementById("btn-load-file").addEventListener("click", async () => {
+  if (!selectedFile) { toast("Pick a file first"); return; }
+  const btn = document.getElementById("btn-load-file");
+  btn.disabled = true; btn.textContent = "Loading…";
+  const fd = new FormData();
+  fd.append("file", selectedFile);
+  try {
+    const res = await fetch("/upload", { method:"POST", body:fd });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    loadText(data.text);
+  } catch(e) {
+    toast("Error: " + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = "Start reading →";
+  }
+});
+
+// controls
+document.getElementById("btn-play").addEventListener("click", togglePlay);
+document.getElementById("btn-stop").addEventListener("click", stop);
+document.getElementById("btn-rewind").addEventListener("click", () => skip(-10));
+document.getElementById("btn-skip").addEventListener("click", () => skip(10));
+document.getElementById("btn-restart").addEventListener("click", () => {
+  hideFinish(); state.pos = 0; play();
+});
+
+// speed sliders (keep in sync)
+const wpmSlider = document.getElementById("wpm-slider");
+const wpmLive = document.getElementById("wpm-live");
+function syncWpm(v) {
+  state.wpm = v;
+  wpmSlider.value = v; wpmLive.value = v;
+  document.getElementById("wpm-label").textContent = v + " wpm";
+  document.getElementById("wpm-live-label").textContent = v + " wpm";
+}
+wpmSlider.addEventListener("input", () => syncWpm(+wpmSlider.value));
+wpmLive.addEventListener("input", () => syncWpm(+wpmLive.value));
+
+// chunk size
+document.getElementById("chunk-size").addEventListener("change", () => {
+  state.chunkSize = parseInt(document.getElementById("chunk-size").value);
+});
+
+// font size
+document.getElementById("font-size").addEventListener("change", function() {
+  document.getElementById("word-display").style.fontSize = this.value;
+  document.getElementById("word-orp").style.fontSize = this.value;
+});
+
+// keyboard shortcuts
+document.addEventListener("keydown", e => {
+  if (["INPUT","TEXTAREA","SELECT"].includes(e.target.tagName)) return;
+  if (e.code === "Space") { e.preventDefault(); togglePlay(); }
+  if (e.code === "ArrowLeft") skip(-10);
+  if (e.code === "ArrowRight") skip(10);
+  if (e.code === "ArrowUp") syncWpm(Math.min(state.wpm + 50, 1000));
+  if (e.code === "ArrowDown") syncWpm(Math.max(state.wpm - 50, 60));
+  if (e.code === "Escape") stop();
+});
+
+// ── TTS UI (Grok) ────────────────────────────────────────────────────────────
+function updateTtsButtons() {
+  const on = state.tts;
+  document.getElementById("tts-toggle").classList.toggle("active", on);
+  document.getElementById("tts-toggle").innerHTML = `<span class="tts-icon"></span> ${on ? "On" : "Off"}`;
+  document.getElementById("btn-tts-live").textContent = on ? "🔊" : "🔇";
+  document.getElementById("btn-tts-live").classList.toggle("tts-active", on);
+  document.getElementById("grok-voice-select").style.display = on ? "" : "none";
+  document.getElementById("api-key-row").style.display = on ? "" : "none";
+}
+
+function toggleTts() {
+  state.tts = !state.tts;
+  if (!state.tts) cancelAudio();
+  updateTtsButtons();
+}
+
+document.getElementById("tts-toggle").addEventListener("click", toggleTts);
+document.getElementById("btn-tts-live").addEventListener("click", () => {
+  const was = state.playing;
+  if (was) pause();
+  toggleTts();
+  if (was) play();
+});
+document.getElementById("grok-voice-select").addEventListener("change", function() {
+  state.grokVoice = this.value;
+});
+
+// ── API key management ────────────────────────────────────────────────────────
+async function checkApiKey() {
+  try {
+    const res = await fetch("/config");
+    const data = await res.json();
+    const status = document.getElementById("key-status");
+    if (data.has_key) {
+      status.textContent = "✓ API key saved";
+      status.style.color = "var(--green)";
+    } else {
+      status.textContent = "No key saved — enter yours above";
+      status.style.color = "var(--muted)";
+    }
+  } catch {}
+}
+
+document.getElementById("btn-save-key").addEventListener("click", async () => {
+  const key = document.getElementById("api-key-input").value.trim();
+  if (!key) { toast("Paste your xAI API key first"); return; }
+  const btn = document.getElementById("btn-save-key");
+  btn.disabled = true; btn.textContent = "Saving…";
+  try {
+    const res = await fetch("/config", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({xai_api_key: key})
+    });
+    const data = await res.json();
+    if (data.ok) {
+      document.getElementById("api-key-input").value = "";
+      document.getElementById("api-key-input").placeholder = "Key saved ✓";
+      await checkApiKey();
+      toast("API key saved!");
+    }
+  } catch(e) {
+    toast("Error saving key: " + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = "Save";
+  }
+});
+
+// Check on load in case a key was previously saved
+checkApiKey();
+
+// ── Volume dial interaction ───────────────────────────────────────────────────
+updateVolumeDial(1); // draw initial full arc
+setIdle(true);       // reader starts in placeholder state
+
+// Show the empty-state message in the Full Text panel on first load
+document.getElementById("text-panel").innerHTML =
+  '<span class="tp-placeholder">Load text on the left — every word will appear here and you can click any word to jump to that position.</span>';
+
+const volDial = document.getElementById("volume-dial");
+let dialDragging = false, dialStartY = 0, dialStartVol = 1;
+
+volDial.addEventListener("mousedown", e => {
+  dialDragging = true;
+  dialStartY = e.clientY;
+  dialStartVol = state.volume;
+  e.preventDefault();
+});
+document.addEventListener("mousemove", e => {
+  if (!dialDragging) return;
+  const delta = (dialStartY - e.clientY) / 120; // drag up = louder
+  setVolume(dialStartVol + delta);
+});
+document.addEventListener("mouseup", () => { dialDragging = false; });
+
+// touch support
+volDial.addEventListener("touchstart", e => {
+  dialDragging = true;
+  dialStartY = e.touches[0].clientY;
+  dialStartVol = state.volume;
+  e.preventDefault();
+}, { passive: false });
+document.addEventListener("touchmove", e => {
+  if (!dialDragging) return;
+  const delta = (dialStartY - e.touches[0].clientY) / 120;
+  setVolume(dialStartVol + delta);
+}, { passive: true });
+document.addEventListener("touchend", () => { dialDragging = false; });
+
+// scroll wheel over dial
+volDial.addEventListener("wheel", e => {
+  e.preventDefault();
+  setVolume(state.volume - e.deltaY / 800);
+}, { passive: false });
+
+// live slider in reader controls
+document.getElementById("vol-live").addEventListener("input", function() {
+  setVolume(+this.value / 100);
+});
+
+// ── Toast ─────────────────────────────────────────────────────────────────────
+let toastTimer;
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 3000);
+}
+</script>
+</body>
+</html>

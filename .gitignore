@@ -1,0 +1,63 @@
+# ── Operating system files ─────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+ehthumbs.db
+
+# ── Python ─────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# ── Virtual environments ───────────────────────────────────────────────────
+.venv/
+venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+
+# ── Editors / IDEs ─────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.project
+.pydevproject
+
+# ── Secrets / config ───────────────────────────────────────────────────────
+# These files should NEVER be committed — API keys are stored in the OS
+# keychain at runtime (see README). If a legacy config.json ever appears,
+# it will be auto-migrated to the keychain and deleted by SpeedReader.py.
+.env
+.env.*
+config.json
+*.key
+*.pem
+secrets/
+
+# ── Logs ───────────────────────────────────────────────────────────────────
+*.log
+
+# ── The Lite variant (kept out of this repo) ───────────────────────────────
+Speed Reader Lite/
